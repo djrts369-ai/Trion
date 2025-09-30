@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>LectureLog – Share After Export</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <style>
+    :root{--bg:#f4f1fa;--card:#ffffff;--primary:#8a76d5;--accent:#b39ddb;--text:#4a4a4a;--radius:18px;--red:#ff6b6b}
+    [data-theme="dark"]{--bg:#1e1a2f;--card:#2c2a3e;--text:#eaeaea}
+    *{box-sizing:border-box;margin:0;padding:0;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif}
+    body{background:var(--bg);color:var(--text);min-height:100vh;display:flex;flex-direction:column}
+    header{background:var(--primary);color:#fff;padding:14px 20px;font-size:1.3rem;font-weight:600;border-radius:0 0 var(--radius) var(--radius);display:flex;justify-content:space-between;align-items:center}
+    header button{background:none;border:none;color:#fff;font-size:1.4rem;cursor:pointer}
+    nav{display:flex;justify-content:space-around;padding:8px 0;background:var(--card);border-radius:var(--radius);margin:10px}
+    nav button{flex:1;border:none;background:none;padding:12px;font-size:.9rem;color:var(--text);font-weight:500;border-radius:var(--radius)}
+    nav button.active{background:var(--accent);color:#fff}
+    .page{padding:10px 16px 80px}
+    .card{background:var(--card);border-radius:var(--radius);padding:14px;margin-bottom:12px;box-shadow:0 2px 6px rgba(0,0,0,.06)}
+    table{width:100%;border-collapse:collapse;font-size:.85rem}
+    th,td{padding:6px 4px;text-align:left}
+    th{color:var(--primary)}
+    td:last-child{width:24px;color:var(--red);font-weight:bold;cursor:pointer}
+    input,textarea{width:100%;padding:10px;margin:4px 0 12px;border:1px solid #ccc;border-radius:var(--radius);font-size:.95rem;background:var(--card);color:var(--text)}
+    textarea{resize:vertical;min-height:60px}
+    button{cursor:pointer;border:none}
+    .btn-primary{background:var(--primary);color:#fff;padding:10px 16px;border-radius:var(--radius);font-weight:500}
+    .btn-block{width:100%}
+    .hide{display:none}
+    #shareMsg{margin-top:8px;font-size:.8rem;color:var(--primary)}
+  </style>
+</head>
+<body>
+  <header>
+    <span>LectureLog</span>
+    <button id="themeToggle" title="Dark mode">🌙</button>
+  </header>
+
+  <nav>
+    <button id="btnToday" class="active">Today</button>
+    <button id="btnSaved">Saved</button>
+    <button id="btnAdd">+ Add</button>
+    <button id="btnExport">Export</button>
+  </nav>
+
+  <!-- ===== TODAY ===== -->
+  <div id="home" class="page">
+    <div class="card">
+      <table>
+        <thead><tr><th>Time</th><th>Subject</th><th>Teacher</th><th>Topic</th></tr></thead>
+        <tbody id="todayTable"></tbody>
+      </table>
+      <button id="btnAddSlot" class="btn-primary btn-block">+ Add Slot</button>
+    </div>
+  </div>
+
+  <!-- ===== SAVED LECTURES ===== -->
+  <div id="saved" class="page hide">
+    <div class="card">
+      <table>
+        <thead><tr><th>Date</th><th>Time</th><th>Subject</th><th>Teacher</th><th></th></tr></thead>
+        <tbody id="savedTable"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ===== ADD ===== -->
+  <div id="add" class="page hide">
+    <div class="card">
+      <form id="formAdd">
+        <label>Date<input type="date" name="date" id="date" required></label>
+        <label>Start<input type="time" name="start" required></label>
+        <label>End<input type="time" name="end" required></label>
+        <label>Subject<input name="subject" placeholder="Type subject" required></label>
+        <label>Teacher<input name="teacher" placeholder="Dr. Who"></label>
+        <label>Topic<input name="topic" placeholder="Chapter 5"></label>
+        <label>Notes<textarea name="notes"></textarea></label>
+        <button type="submit" class="btn-primary btn-block">Save</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===== EXPORT ===== -->
+  <div id="export" class="page hide">
+    <div class="card">
+      <label>From<input type="date" id="fromDate"></label>
+      <label>To<input type="date" id="toDate"></label>
+      <button id="btnXlsx" class="btn-primary btn-block">Download Excel (.xlsx)</button>
+      <button id="btnDocx" class="btn-primary btn-block">Download Word (.docx)</button>
+      <div id="shareMsg"></div>
+    </div>
+  </div>
+
+  <!-- ===== LIBRARIES (CDN – cached by browser) ===== -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/docxtemplater/3.37.0/docxtemplater.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pizzip/3.1.4/pizzip.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pizzip/3.1.4/pizzip-utils.min.js"></script>
+
+  <script>
+    const DB_KEY='lectureLog';
+    let lectures=JSON.parse(localStorage.getItem(DB_KEY)||'[]');
+    const $=q=>document.querySelector(q);
+    const $$=q=>document.querySelectorAll(q);
+    function save(){localStorage.setItem(DB_KEY,JSON.stringify(lectures))}
+
+    function show(p){
+      $$('.page').forEach(x=>x.classList.add('hide'));
+      $('#'+p).classList.remove('hide');
+      $$('nav button').forEach(b=>b.classList.remove('active'));
+      $('#btn'+p[0].toUpperCase()+p.slice(1)).classList.add('active');
+      if(p==='home') renderToday();
+      if(p==='saved') renderSaved();
+    }
+    function renderToday(){
+      const tb=$('#todayTable'), today=new Date().toLocaleDateString('en-CA');
+      tb.innerHTML='';
+      lectures.filter(l=>l.date===today).sort((a,b)=>a.start.localeCompare(b.start)).forEach(l=>{
+        const tr=document.createElement('tr');
+        tr.innerHTML=`<td>${l.start}–${l.end}</td><td>${l.subject}</td><td>${l.teacher}</td><td>${l.topic}</td>`;
+        tb.appendChild(tr);
+      });
+    }
+    function renderSaved(){
+      const tb=$('#savedTable');
+      tb.innerHTML='';
+      lectures.sort((a,b)=>a.date.localeCompare(b.date)||a.start.localeCompare(b.start)).forEach(l=>{
+        const tr=document.createElement('tr');
+        tr.innerHTML=`
+          <td>${l.date}</td>
+          <td>${l.start}–${l.end}</td>
+          <td>${l.subject}</td>
+          <td>${l.teacher}</td>
+          <td data-id="${l.id}" style="color:var(--red);cursor:pointer;">✕</td>`;
+        tb.appendChild(tr);
+      });
+    }
+    $('#formAdd').addEventListener('submit',e=>{
+      e.preventDefault();
+      const obj={id:Date.now(),...Object.fromEntries(new FormData(e.target))};
+      lectures.push(obj); save();
+      e.target.reset(); $('#date').value=new Date().toLocaleDateString('en-CA');
+      show('home');
+    });
+    $('#savedTable').addEventListener('click',e=>{
+      if(e.target.tagName==='TD' && e.target.innerText==='✕'){
+        lectures=lectures.filter(l=>l.id!==+e.target.dataset.id); save(); renderSaved();
+      }
+    });
+    $('#btnToday').onclick=()=>show('home');
+    $('#btnSaved').onclick=()=>show('saved');
+    $('#btnAdd').onclick=()=>show('add');
+    $('#btnAddSlot').onclick=()=>show('add');
+    $('#btnExport').onclick=()=>show('export');
+    $('#themeToggle').onclick=()=>{
+      document.documentElement.dataset.theme=document.documentElement.dataset.theme==='dark'?'':'dark';
+    };
+
+    /* ========== EXPORT + SHARE ========== */
+    function filterRange(){
+      const f=$('#fromDate').value, t=$('#toDate').value;
+      if(!f||!t){alert('Pick both dates');return [];}
+      return lectures.filter(l=>l.date>=f&&l.date<=t);
+    }
+    async function shareFile(blob,filename){
+      const shareMsg=$('#shareMsg');
+      if(navigator.canShare&&navigator.canShare({files:[new File([blob],filename,{type:blob.type})]})){
+        try{
+          await navigator.share({
+            title:'LectureLog',
+            text:'Here is my lecture schedule',
+            files:[new File([blob],filename,{type:blob.type})]
+          });
+          shareMsg.textContent='Shared successfully!';
+        }catch(err){shareMsg.textContent='Share cancelled';}
+      }else{
+        // fallback: download + message
+        const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=filename; a.click();
+        shareMsg.textContent='File downloaded – open it from Downloads';
+      }
+    }
+    $('#btnXlsx').onclick=async()=>{
+      const data=filterRange(); if(!data.length){alert('No lectures in range');return;}
+      const ws=XLSX.utils.json_to_sheet(data.map(l=>({
+        Date:l.date,
+        Start:l.start,
+        End:l.end,
+        Subject:l.subject,
+        Teacher:l.teacher,
+        Topic:l.topic,
+        Notes:l.notes
+      })));
+      const wb=XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb,ws,"Lectures");
+      const blob=XLSX.write(wb,{bookType:'xlsx',type:'array'});
+      await shareFile(blob,'LectureLog.xlsx');
+    };
+    $('#btnDocx').onclick=async()=>{
+      const data=filterRange(); if(!data.length){alert('No lectures in range');return;}
+      const rows=data.map(l=>[l.date,l.start+'–'+l.end,l.subject,l.teacher,l.topic,l.notes||'']);
+      const tpl=`
+        <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+        <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+          <w:body>
+            <w:p><w:r><w:t>Lecture Log</w:t></w:r></w:p>
+            <w:tbl>
+              <w:tblPr><w:tblStyle w:val="TableGrid"/><w:tblW w:w="0" w:type="auto"/></w:tblPr>
+              <w:tr>
+                <w:tc><w:p><w:r><w:t>Date</w:t></w:r></w:p></w:tc>
+                <w:tc><w:p><w:r><w:t>Time</w:t></w:r></w:p></w:tc>
+                <w:tc><w:p><w:r><w:t>Subject</w:t></w:r></w:p></w:tc>
+                <w:tc><w:p><w:r><w:t>Teacher</w:t></w:r></w:p></w:tc>
+                <w:tc><w:p><w:r><w:t>Topic</w:t></w:r></w:p></w:tc>
+                <w:tc><w:p><w:r><w:t>Notes</w:t></w:r></w:p></w:tc>
+              </w:tr>
+              {{#rows}}
+              <w:tr>
+                <w:tc><w:p><w:r><w:t>{{0}}</w:t></w:r></w:p></w:tc>
+                <w:tc><w:p><w:r><w:t>{{1}}</w:t></w:r></w:p></w:tc>
+                <w:tc><w:p><w:r><w:t>{{2}}</w:t></w:r></w:p></w:tc>
+                <w:tc><w:p><w:r><w:t>{{3}}</w:t></w:r></w:p></w:tc>
+                <w:tc><w:p><w:r><w:t>{{4}}</w:t></w:r></w:p></w:tc>
+                <w:tc><w:p><w:r><w:t>{{5}}</w:t></w:r></w:p></w:tc>
+              </w:tr>
+              {{/rows}}
+            </w:tbl>
+          </w:body>
+        </w:document>
+      `;
+      const doc=new docxtemplater(new PizZip(tpl));
+      doc.setData({rows:rows}); doc.render();
+      const blob=doc.getZip().generate({type:'blob'});
+      await shareFile(blob,'LectureLog.docx');
+    };
+
+    $('#date').value=new Date().toLocaleDateString('en-CA');
+    const now=new Date();
+    $('#fromDate').value=new Date(now.getFullYear(),now.getMonth(),1).toLocaleDateString('en-CA');
+    $('#toDate').value=now.toLocaleDateString('en-CA');
+    show('home');
+  </script>
+</body>
+</html>
